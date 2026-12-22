@@ -1,7 +1,7 @@
 # apps/backend/Dockerfile
 
 # 1) Build
-FROM maven:3.9.16-eclipse-temurin-21 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 WORKDIR /src
 
 COPY pom.xml .
