@@ -2,6 +2,10 @@
 # repo settings and don't need this file). Weekly, with minor/patch bumps
 # grouped into one PR per ecosystem so a solo maintainer isn't flooded;
 # majors still arrive as individual PRs because they usually need code changes.
+#
+# Ignore rules below pin the deliberate baselines: Java 21 LTS, Node 24 LTS,
+# PostgreSQL 16 (a major bump needs pg_upgrade on existing volumes). Security
+# updates are not affected by `ignore` and still arrive.
 version: 2
 updates:
   - package-ecosystem: maven
@@ -19,6 +23,11 @@ updates:
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # Majors of the toolchain (vitest, eslint, vite plugins, @types/node)
+      # need config/code migrations; take them on purpose, not weekly.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   # Base images pinned in Dockerfile / Dockerfile.dev (ADR-0012).
   - package-ecosystem: docker
@@ -27,12 +36,30 @@ updates:
       - /apps/frontend
     schedule:
       interval: weekly
+    ignore:
+      # Stay on the Java 21 LTS runtime (non-LTS majors would also diverge
+      # from <java.version>21</java.version> in pom.xml).
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]
+      # Build-stage image only (not shipped in the runtime image). Its tag
+      # suffix encodes the JDK (maven:3.9.x-eclipse-temurin-21) and Dependabot
+      # can't keep the suffix fixed: it proposed both "3.10.2-...-temurin-27"
+      # and "3.9-...-temurin-26". Ignored entirely; bump it by hand.
+      - dependency-name: "maven"
+      # Node 24 is the active LTS; odd/next majors aren't.
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
 
   # postgres / prometheus / grafana images pinned in compose.yml.
   - package-ecosystem: docker-compose
     directory: /infra/docker
     schedule:
       interval: weekly
+    ignore:
+      # A PostgreSQL major changes the on-disk format: the new image refuses
+      # to start on an existing data volume without pg_upgrade.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
 
   # Actions are pinned to commit SHAs (ADR-0019); Dependabot bumps the SHA
   # and the version comment together.
