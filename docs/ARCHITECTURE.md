@@ -19,6 +19,7 @@ Current, factual state of the stack — what exists today, not the roadmap
 | Security       | Spring Security, JWT via OAuth2 Resource Server (see [ADR-0017](DECISIONS/0017-jwt-based-authentication-strategy.md)/[ADR-0018](DECISIONS/0018-jwt-implementation-resource-server-hs256-dual-chains.md)) |
 | Logging        | Plain text in dev/tests, JSON lines (ECS) in prod-like deployments (see [ADR-0029](DECISIONS/0029-production-runtime-defaults.md)) |
 | Dependencies   | Dependabot security + weekly version updates (`.github/dependabot.yml`) for Maven, npm, Docker images and GitHub Actions |
+| Kubernetes     | Local kind cluster, plain manifests + Kustomize, 2 backend replicas (see [ADR-0030](DECISIONS/0030-local-kubernetes-with-kind-and-kustomize.md)) |
 
 Backend dependencies currently wired: `spring-boot-starter-webmvc`,
 `spring-boot-starter-data-jpa`, `spring-boot-starter-validation`,
@@ -59,7 +60,8 @@ devops-platform/
 │   └── frontend/   # React + Vite app — Dockerfile (prod) + Dockerfile.dev
 ├── infra/
 │   ├── docker/     # compose.yml (base) + compose.dev.yml / compose.prod.yml + .env.{dev,prod,example}
-│   └── grafana/    # provisioning/ (data source) + dashboards/ (JSON), see ADR-0028
+│   ├── grafana/    # provisioning/ (data source) + dashboards/ (JSON), see ADR-0028
+│   └── k8s/        # kind config + Kustomize manifests (db, backend, frontend), see ADR-0030
 ├── docs/
 │   ├── PROJECT_GUIDE.md
 │   ├── ARCHITECTURE.md
@@ -139,6 +141,38 @@ port — actual host port set by `${GRAFANA_PORT}`).
 
 ------------------------------------------------------------------------
 
+## Kubernetes architecture
+
+A second way to run the same production images, on a local kind cluster
+(`infra/k8s/`, `make k8s-up` — rationale in
+[ADR-0030](DECISIONS/0030-local-kubernetes-with-kind-and-kustomize.md)),
+all in the `devops-platform` namespace:
+
+- **`db`** — `StatefulSet` (1 replica, `postgres:16.14`) with a 1 Gi
+  `PersistentVolumeClaim` from a `volumeClaimTemplate`, `pg_isready`
+  probes, and a headless `Service` named `db`.
+- **`backend`** — `Deployment` with **2 replicas** and a zero-downtime
+  rolling update (`maxUnavailable: 0`). An init container waits for `db`;
+  startup/liveness/readiness probes hit `/actuator/health/{liveness,readiness}`
+  (readiness includes the DB, liveness doesn't). Non-root (UID 10001),
+  read-only root filesystem, all capabilities dropped. `ClusterIP`
+  `Service` named `backend`, so the frontend's nginx `proxy_pass
+  http://backend:8080` works unchanged.
+- **`frontend`** — `Deployment` (nginx, same image as `compose.prod.yml`)
+  behind a `NodePort` `Service` (30080), mapped by kind to `localhost:8081`.
+- **Configuration** — Kustomize `configMapGenerator` (`backend-config`:
+  DB URL, encoder id, demo data, `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`,
+  JVM heap sizing) and `secretGenerator` (`backend-secrets`, from the
+  gitignored `infra/k8s/secrets.env`). Generated names carry a content
+  hash, so a config change rolls the pods.
+
+Several backend replicas are safe because of the earlier groundwork: SKIP
+LOCKED completion job (ADR-0027), DB-enforced single running deployment
+(ADR-0026), advisory-locked demo seeding, Flyway's own migration lock, and
+stateless JWT auth. Prometheus and Grafana are not deployed to the cluster.
+
+------------------------------------------------------------------------
+
 ## Current progress
 
 Completed:
@@ -201,6 +235,9 @@ Completed:
     running deployment, multi-replica-safe completion job, Grafana as code,
     production runtime defaults (structured logs, OSIV off), Dependabot
     version updates — see [ADRs 0025-0029](DECISIONS/)
+-   Local Kubernetes — kind cluster, Kustomize manifests, 2 backend
+    replicas with probes, StatefulSet + PVC for Postgres — see
+    [ADR-0030](DECISIONS/0030-local-kubernetes-with-kind-and-kustomize.md)
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) for day-to-day commands. Next up:
-Kubernetes (see the roadmap in [PROJECT_GUIDE.md](PROJECT_GUIDE.md)).
+See [DEVELOPMENT.md](DEVELOPMENT.md) for day-to-day commands, and the
+[README](../README.md#limitations) for what is deliberately out of scope.
