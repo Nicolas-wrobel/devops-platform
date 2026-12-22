@@ -55,7 +55,7 @@ spec:
       # completion before the main container starts.
       initContainers:
         - name: wait-for-db
-          image: postgres:16.14   # already on the node for the db pod; only pg_isready is used
+          image: postgres:16.16   # already on the node for the db pod; only pg_isready is used
           command: ["sh", "-c", "until pg_isready -h db -p 5432; do echo 'waiting for db'; sleep 2; done"]
           env:
             # Runs as UID 10001 (pod securityContext), which has no
