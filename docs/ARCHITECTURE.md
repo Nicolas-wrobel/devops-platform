@@ -148,7 +148,7 @@ A second way to run the same production images, on a local kind cluster
 [ADR-0030](DECISIONS/0030-local-kubernetes-with-kind-and-kustomize.md)),
 all in the `devops-platform` namespace:
 
-- **`db`** — `StatefulSet` (1 replica, `postgres:16.14`) with a 1 Gi
+- **`db`** — `StatefulSet` (1 replica, `postgres:16.16`) with a 1 Gi
   `PersistentVolumeClaim` from a `volumeClaimTemplate`, `pg_isready`
   probes, and a headless `Service` named `db`.
 - **`backend`** — `Deployment` with **2 replicas** and a zero-downtime
