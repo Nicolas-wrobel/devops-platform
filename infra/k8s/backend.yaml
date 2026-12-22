@@ -1,0 +1,146 @@
+# Backend API, 2 replicas. Running several copies is safe because:
+# - the completion job claims rows with FOR UPDATE SKIP LOCKED (ADR-0027),
+# - one RUNNING deployment per link is enforced by a DB index (ADR-0026),
+# - demo-data seeding is serialized by an advisory lock (DataSeeder),
+# - Flyway takes its own lock before migrating,
+# - auth is stateless JWT, so any replica can serve any request.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  labels:
+    app.kubernetes.io/name: backend
+spec:
+  # Named "backend" on purpose: the frontend's nginx.conf proxies /api/ to
+  # http://backend:8080, which cluster DNS resolves exactly like compose did.
+  selector:
+    app.kubernetes.io/name: backend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  labels:
+    app.kubernetes.io/name: backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backend
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Zero-downtime rollouts: start a new pod, wait until it's ready,
+      # only then stop an old one.
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: backend
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      # Kubernetes has no depends_on: without this, the backend boots before
+      # Postgres is ready, Flyway fails, and the pod crash-restarts until the
+      # DB is up. Self-healing, but noisy — an init container runs to
+      # completion before the main container starts.
+      initContainers:
+        - name: wait-for-db
+          image: postgres:16.14   # already on the node for the db pod; only pg_isready is used
+          command: ["sh", "-c", "until pg_isready -h db -p 5432; do echo 'waiting for db'; sleep 2; done"]
+          env:
+            # Runs as UID 10001 (pod securityContext), which has no
+            # /etc/passwd entry in this image: without an explicit user,
+            # libpq can't resolve a default one and pg_isready gives up with
+            # "no attempt". pg_isready doesn't authenticate, any name works.
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef: { name: backend-secrets, key: POSTGRES_USER }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: backend
+          # Built locally and loaded into kind by scripts/k8s-local.sh (no
+          # registry). A fixed non-"latest" tag defaults to IfNotPresent, so
+          # the kubelet uses the loaded image instead of trying to pull it.
+          image: devops-platform-backend:local
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: backend-config
+          env:
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef: { name: backend-secrets, key: POSTGRES_USER }
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: backend-secrets, key: POSTGRES_PASSWORD }
+            - name: APP_ADMIN_USER
+              valueFrom:
+                secretKeyRef: { name: backend-secrets, key: APP_ADMIN_USER }
+            - name: APP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: backend-secrets, key: APP_ADMIN_PASSWORD }
+            - name: PROMETHEUS_SCRAPE_USER
+              valueFrom:
+                secretKeyRef: { name: backend-secrets, key: PROMETHEUS_SCRAPE_USER }
+            - name: PROMETHEUS_SCRAPE_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: backend-secrets, key: PROMETHEUS_SCRAPE_PASSWORD }
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef: { name: backend-secrets, key: JWT_SECRET }
+          # Probe groups exposed by Spring Boot Actuator (see
+          # application.properties for what each one checks).
+          # startupProbe: gives the JVM + Flyway up to 5 minutes to boot;
+          # liveness/readiness only start once it has succeeded, so a slow
+          # start isn't mistaken for a hung process.
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+            # Default is 1s; the DB check in this group can take longer when
+            # Postgres is slow, which would make pods flap in and out.
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            # Memory limit only: a CPU limit would throttle the JVM's
+            # CPU-heavy startup for no benefit on a local cluster.
+            limits: { memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            # The only writable path: embedded Tomcat's work directory.
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

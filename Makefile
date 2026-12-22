@@ -1,5 +1,6 @@
 .PHONY: dev dev-up dev-down dev-logs dev-ps dev-build dev-restart \
-        prod prod-up prod-down prod-logs prod-ps prod-build prod-restart
+        prod prod-up prod-down prod-logs prod-ps prod-build prod-restart \
+        k8s-up k8s-down k8s-status
 
 dev: dev-up
 dev-up:
@@ -38,3 +39,13 @@ prod-build:
 
 prod-restart:
 	./scripts/dc-prod.sh up -d --build
+
+# Local Kubernetes (kind) — see ADR-0030 and docs/DEVELOPMENT.md.
+k8s-up:
+	./scripts/k8s-local.sh up
+
+k8s-down:
+	./scripts/k8s-local.sh down
+
+k8s-status:
+	./scripts/k8s-local.sh status

@@ -1,0 +1,16 @@
+# Local cluster for `make k8s-up` (ADR-0030): a single node is enough to run
+# several backend replicas; the point is the Kubernetes objects, not HA.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: devops-platform
+nodes:
+  - role: control-plane
+    # The node is a Docker container: map the frontend NodePort (see
+    # frontend.yaml) to the host so the app is reachable on localhost:8081
+    # without kubectl port-forward. 8081, not 80/8080, to coexist with the
+    # compose stacks.
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8081
+        listenAddress: 127.0.0.1
+        protocol: TCP
