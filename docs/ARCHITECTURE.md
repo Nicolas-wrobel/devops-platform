@@ -124,7 +124,7 @@ Three Compose files, layered (rationale in
     lines (`LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`, see
     [ADR-0029](DECISIONS/0029-production-runtime-defaults.md)).
   - `frontend` builds from the multi-stage `Dockerfile` (Node build stage →
-    static files served by `nginx:1.30.6-alpine`).
+    static files served by `nginx:1.30.9-alpine`).
   - No bind mounts — containers run what was actually built into the image.
   - `db` has no host port mapping — only reachable by `backend` over the
     compose network (dev keeps `${POSTGRES_PORT}` exposed for local tooling).
