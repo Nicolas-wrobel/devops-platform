@@ -1,5 +1,5 @@
 # apps/frontend/Dockerfile.dev
-FROM node:24.22.2
+FROM node:24.23.0
 
 WORKDIR /app
 EXPOSE 5173
