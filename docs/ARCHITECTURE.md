@@ -10,7 +10,7 @@ Current, factual state of the stack — what exists today, not the roadmap
 
 | Layer          | Technology                                              |
 |----------------|----------------------------------------------------------|
-| Backend        | Spring Boot (parent `spring-boot-starter-parent:4.0.8`), Java 21, Maven |
+| Backend        | Spring Boot (parent `spring-boot-starter-parent:4.0.11`), Java 21, Maven |
 | Frontend       | React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui (Base UI primitives), Vitest + React Testing Library (see [ADR-0023](DECISIONS/0023-frontend-design-system-and-testing.md)) |
 | Database       | PostgreSQL 16                                             |
 | Infrastructure | Docker, Docker Compose, Git, Makefile, Bash scripts        |
