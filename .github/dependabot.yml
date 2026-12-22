@@ -1,0 +1,45 @@
+# Dependabot version updates (security updates are enabled separately in the
+# repo settings and don't need this file). Weekly, with minor/patch bumps
+# grouped into one PR per ecosystem so a solo maintainer isn't flooded;
+# majors still arrive as individual PRs because they usually need code changes.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /apps/backend
+    schedule:
+      interval: weekly
+    groups:
+      maven-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /apps/frontend
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  # Base images pinned in Dockerfile / Dockerfile.dev (ADR-0012).
+  - package-ecosystem: docker
+    directories:
+      - /apps/backend
+      - /apps/frontend
+    schedule:
+      interval: weekly
+
+  # postgres / prometheus / grafana images pinned in compose.yml.
+  - package-ecosystem: docker-compose
+    directory: /infra/docker
+    schedule:
+      interval: weekly
+
+  # Actions are pinned to commit SHAs (ADR-0019); Dependabot bumps the SHA
+  # and the version comment together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

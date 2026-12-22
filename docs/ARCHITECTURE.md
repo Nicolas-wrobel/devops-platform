@@ -10,14 +10,15 @@ Current, factual state of the stack — what exists today, not the roadmap
 
 | Layer          | Technology                                              |
 |----------------|----------------------------------------------------------|
-| Backend        | Spring Boot (parent `spring-boot-starter-parent:4.0.2`), Java 21, Maven |
+| Backend        | Spring Boot (parent `spring-boot-starter-parent:4.0.11`), Java 21, Maven |
 | Frontend       | React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui (Base UI primitives), Vitest + React Testing Library (see [ADR-0023](DECISIONS/0023-frontend-design-system-and-testing.md)) |
 | Database       | PostgreSQL 16                                             |
 | Infrastructure | Docker, Docker Compose, Git, Makefile, Bash scripts        |
 | Migrations     | Flyway (see [ADR-0006](DECISIONS/0006-adopt-flyway-with-first-module.md)) |
 | Observability  | Micrometer + Prometheus (see [ADR-0013](DECISIONS/0013-prometheus-metrics-scraping.md)) + Grafana (see [ADR-0015](DECISIONS/0015-grafana-for-metrics-visualization.md)); basic RED/USE dashboard (see [ADR-0016](DECISIONS/0016-basic-technical-dashboard.md)) plus custom `Deployment` business metrics (see [ADR-0021](DECISIONS/0021-deployment-business-metrics.md)) |
 | Security       | Spring Security, JWT via OAuth2 Resource Server (see [ADR-0017](DECISIONS/0017-jwt-based-authentication-strategy.md)/[ADR-0018](DECISIONS/0018-jwt-implementation-resource-server-hs256-dual-chains.md)) |
-| Later          | Kubernetes, Helm                                          |
+| Logging        | Plain text in dev/tests, JSON lines (ECS) in prod-like deployments (see [ADR-0029](DECISIONS/0029-production-runtime-defaults.md)) |
+| Dependencies   | Dependabot security + weekly version updates (`.github/dependabot.yml`) for Maven, npm, Docker images and GitHub Actions |
 
 Backend dependencies currently wired: `spring-boot-starter-webmvc`,
 `spring-boot-starter-data-jpa`, `spring-boot-starter-validation`,
@@ -58,8 +59,7 @@ devops-platform/
 │   └── frontend/   # React + Vite app — Dockerfile (prod) + Dockerfile.dev
 ├── infra/
 │   ├── docker/     # compose.yml (base) + compose.dev.yml / compose.prod.yml + .env.{dev,prod,example}
-│   ├── k8s/        # empty, planned
-│   └── helm/       # empty, planned
+│   └── grafana/    # provisioning/ (data source) + dashboards/ (JSON), see ADR-0028
 ├── docs/
 │   ├── PROJECT_GUIDE.md
 │   ├── ARCHITECTURE.md
@@ -105,10 +105,10 @@ Three Compose files, layered (rationale in
     against `/api/health`. `depends_on: prometheus: condition:
     service_healthy` — unlike Prometheus's own scrape loop, Grafana
     queries Prometheus on demand, so it waits for Prometheus's healthcheck
-    to actually pass before starting. Prometheus is added as a data source
-    manually through the UI (`http://prometheus:9090`, by the same
-    service-name DNS mechanism) — not provisioned as code, a deliberate
-    scope choice for now (see ADR-0015).
+    to actually pass before starting. The Prometheus data source
+    (`http://prometheus:9090`, same service-name DNS mechanism) and the
+    dashboards are provisioned from `infra/grafana/` at startup — see
+    [ADR-0028](DECISIONS/0028-grafana-provisioning-as-code.md).
 
 - **`compose.dev.yml`** — hot-reload setup:
   - `backend` builds from `Dockerfile.dev` (no `COPY`; source is bind-mounted
@@ -120,9 +120,11 @@ Three Compose files, layered (rationale in
 
 - **`compose.prod.yml`** — immutable artifact setup:
   - `backend` builds from the multi-stage `Dockerfile` (Maven build stage →
-    `eclipse-temurin:21-jre` runtime stage, packaged jar).
+    `eclipse-temurin:21-jre` runtime stage, packaged jar), and logs JSON
+    lines (`LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`, see
+    [ADR-0029](DECISIONS/0029-production-runtime-defaults.md)).
   - `frontend` builds from the multi-stage `Dockerfile` (Node build stage →
-    static files served by `nginx:1.30.6-alpine`).
+    static files served by `nginx:1.30.9-alpine`).
   - No bind mounts — containers run what was actually built into the image.
   - `db` has no host port mapping — only reachable by `backend` over the
     compose network (dev keeps `${POSTGRES_PORT}` exposed for local tooling).
@@ -195,6 +197,10 @@ Completed:
     authenticated `DashboardPage` (`/dashboard`, summary + recent
     deployments with status badges), Vitest + React Testing Library
     added as the frontend test runner — see [ADR-0023](DECISIONS/0023-frontend-design-system-and-testing.md)
+-   Pre-Kubernetes hardening — fail-fast secrets, database-enforced single
+    running deployment, multi-replica-safe completion job, Grafana as code,
+    production runtime defaults (structured logs, OSIV off), Dependabot
+    version updates — see [ADRs 0025-0029](DECISIONS/)
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for day-to-day commands. Next up:
 Kubernetes (see the roadmap in [PROJECT_GUIDE.md](PROJECT_GUIDE.md)).
