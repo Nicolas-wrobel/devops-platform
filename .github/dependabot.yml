@@ -15,6 +15,12 @@ updates:
     groups:
       maven-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # Spring Boot minors are migrations, not routine bumps: 4.0 -> 4.2
+      # dropped Jackson 2 from the default classpath and broke compilation.
+      # Patch releases (security/bug fixes) still arrive.
+      - dependency-name: "org.springframework.boot:spring-boot-starter-parent"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: npm
     directory: /apps/frontend
