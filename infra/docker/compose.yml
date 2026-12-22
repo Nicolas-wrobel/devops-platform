@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:16.14
+    image: postgres:16.16
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -15,7 +15,7 @@ services:
       start_period: 30s
 
   prometheus:
-    image: prom/prometheus:v3.13.1
+    image: prom/prometheus:v3.17.0
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml
       - prometheus_data:/prometheus
@@ -35,7 +35,7 @@ services:
       start_period: 40s
 
   grafana:
-    image: grafana/grafana:13.1.1
+    image: grafana/grafana:13.4.0
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
