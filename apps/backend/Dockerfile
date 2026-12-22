@@ -11,7 +11,7 @@ COPY src ./src
 RUN mvn -q -DskipTests package
 
 # 2) Runtime
-FROM eclipse-temurin:21.0.12_8-jre-alpine
+FROM eclipse-temurin:24.0.2_12-jre-alpine
 WORKDIR /app
 
 RUN apk upgrade --no-cache \
