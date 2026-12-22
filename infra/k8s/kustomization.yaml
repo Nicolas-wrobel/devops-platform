@@ -1,0 +1,39 @@
+# Applied with `kubectl apply -k infra/k8s` (Kustomize is built into kubectl).
+# See ADR-0030 for why plain manifests + Kustomize rather than Helm.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: devops-platform
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: devops-platform
+
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - backend.yaml
+  - frontend.yaml
+
+# Generated ConfigMap/Secret names get a content hash suffix
+# (e.g. backend-config-7f9c...), and Kustomize rewrites every reference to
+# them. Changing a value therefore changes the Pod template, which triggers
+# a rolling restart — a plain ConfigMap edit would be ignored by running pods.
+configMapGenerator:
+  - name: backend-config
+    literals:
+      - POSTGRES_DB=devops_platform
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/devops_platform
+      - PASSWORD_ENCODER_ID=bcrypt
+      - APP_DEMODATA_ENABLED=true
+      # JSON log lines for collectors / kubectl logs (ADR-0029).
+      - LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs
+      # Size the heap from the container memory limit, not the node's RAM.
+      - JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75
+
+# Credentials come from a local, gitignored file — same model as
+# infra/docker/.env.* (ADR-0003). Copy secrets.env.example to secrets.env.
+secretGenerator:
+  - name: backend-secrets
+    envs:
+      - secrets.env

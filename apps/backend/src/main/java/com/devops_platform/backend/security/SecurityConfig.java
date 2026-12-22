@@ -53,10 +53,12 @@ public class SecurityConfig {
     @Bean
     @Order(1)
     public SecurityFilterChain basicSecurityFilterChain(HttpSecurity http) throws Exception {
-        return http.securityMatcher("/actuator/health", "/actuator/prometheus")
+        // /actuator/health/** also covers the liveness/readiness groups that
+        // Kubernetes probes call (kubelet sends no credentials).
+        return http.securityMatcher("/actuator/health", "/actuator/health/**", "/actuator/prometheus")
             .httpBasic(Customizer.withDefaults())
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/actuator/health").permitAll()
+                .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                 .requestMatchers("/actuator/prometheus", "/actuator/info").hasRole("METRICS")
                 .anyRequest().denyAll())
             .csrf(csrf -> csrf.disable())

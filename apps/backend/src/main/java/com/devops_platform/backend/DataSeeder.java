@@ -18,6 +18,7 @@ import java.util.List;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,10 +40,14 @@ public class DataSeeder implements ApplicationRunner {
 
     private static final List<String> TRIGGERED_BY_OPTIONS = List.of("admin", "ci-bot", "alice", "bob");
 
+    // Arbitrary application-wide key identifying "the demo-data seeding" lock.
+    private static final long SEED_LOCK_KEY = 7_301_001L;
+
     private final EnvironmentRepository environmentRepository;
     private final ApplicationRepository applicationRepository;
     private final ApplicationEnvironmentRepository linkRepository;
     private final DeploymentRepository deploymentRepository;
+    private final JdbcTemplate jdbcTemplate;
     private final Clock clock;
 
     public DataSeeder(
@@ -50,17 +55,26 @@ public class DataSeeder implements ApplicationRunner {
             ApplicationRepository applicationRepository,
             ApplicationEnvironmentRepository linkRepository,
             DeploymentRepository deploymentRepository,
+            JdbcTemplate jdbcTemplate,
             Clock clock) {
         this.environmentRepository = environmentRepository;
         this.applicationRepository = applicationRepository;
         this.linkRepository = linkRepository;
         this.deploymentRepository = deploymentRepository;
+        this.jdbcTemplate = jdbcTemplate;
         this.clock = clock;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        // Several replicas start at once on Kubernetes: without this, both see
+        // an empty database, both insert, and one crashes on the unique
+        // constraints. A transaction-scoped advisory lock serializes them —
+        // the second waits until the first commits, then sees the data and
+        // skips. Released automatically on commit/rollback.
+        jdbcTemplate.execute("SELECT pg_advisory_xact_lock(" + SEED_LOCK_KEY + ")");
+
         if (environmentRepository.count() > 0) {
             return;
         }

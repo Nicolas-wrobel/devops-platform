@@ -139,21 +139,29 @@ or entirely new steps for modules/variables not yet anticipated).
         deployment status/completions/duration, three new Grafana panels,
         see [ADR-0021](DECISIONS/0021-deployment-business-metrics.md))
 
-10. Kubernetes
-    -   Local deployment
-    -   ConfigMaps and Secrets
-    -   Health probes
-    -   Persistent storage
+10. Kubernetes — done (local kind cluster, see [ADR-0030](DECISIONS/0030-local-kubernetes-with-kind-and-kustomize.md))
+    -   Local deployment — done (kind, `make k8s-up`, plain manifests + Kustomize)
+    -   ConfigMaps and Secrets — done (Kustomize generators, secrets from a
+        gitignored file)
+    -   Health probes — done (startup/liveness/readiness on Actuator
+        health groups)
+    -   Persistent storage — done (Postgres `StatefulSet` + PVC)
 
-11. Helm
+The project was wrapped up after step 10 (December 2026). The steps below
+were deliberately left out; they are listed with the other limitations in
+the [README](../README.md#limitations).
+
+11. Helm — not done (one environment, Kustomize is enough; see ADR-0030)
     -   Parameterized deployment
     -   Environment-specific values
 
-12. Production-readiness
-    -   Logs and traces
-    -   Alerting
-    -   Backup and recovery
-    -   Performance and resilience
+12. Production-readiness — partially done
+    -   Logs and traces — structured JSON logs done ([ADR-0029](DECISIONS/0029-production-runtime-defaults.md));
+        no log aggregation, no tracing
+    -   Alerting — not done
+    -   Backup and recovery — not done
+    -   Performance and resilience — multi-replica safety done
+        (ADRs 0026/0027/0030); no load testing
 
 ------------------------------------------------------------------------
 
