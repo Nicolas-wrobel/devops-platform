@@ -14,12 +14,14 @@ RUN mvn -q -DskipTests package
 FROM eclipse-temurin:21.0.12_8-jre-alpine
 WORKDIR /app
 
+# Fixed numeric UID/GID: Kubernetes' runAsNonRoot can only verify a numeric
+# USER (a name could map to root), see infra/k8s/backend.yaml.
 RUN apk upgrade --no-cache \
     && apk add --no-cache curl \
-    && addgroup -S appgroup && adduser -S -G appgroup appuser
+    && addgroup -S -g 10001 appgroup && adduser -S -u 10001 -G appgroup appuser
 
-COPY --from=build --chown=appuser:appgroup /src/target/*.jar app.jar
+COPY --from=build --chown=10001:10001 /src/target/*.jar app.jar
 
-USER appuser
+USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["java","-jar","app.jar"]

@@ -93,6 +93,54 @@ now-stale `node_modules`.
 
 ------------------------------------------------------------------------
 
+## Local Kubernetes (kind)
+
+The same production images, deployed to a local [kind](https://kind.sigs.k8s.io/)
+cluster with plain manifests + Kustomize (see
+[ADR-0030](DECISIONS/0030-local-kubernetes-with-kind-and-kustomize.md)).
+Runs alongside the compose stacks (frontend on `localhost:8081`).
+
+**Prerequisites:** Docker, [`kind`](https://kind.sigs.k8s.io/docs/user/quick-start/#installation),
+`kubectl` (Kustomize is built in).
+
+```bash
+cp infra/k8s/secrets.env.example infra/k8s/secrets.env   # fill in real values (gitignored)
+make k8s-up       # create cluster, build + load images, apply, wait for rollouts
+make k8s-status   # pods / services / PVCs
+make k8s-down     # delete the cluster, including the database volume
+```
+
+First `make k8s-up` takes ~2-3 minutes (cluster creation + image builds);
+re-running it rebuilds the images and rolls the deployments.
+
+The cluster's kubeconfig is written to `infra/k8s/.kubeconfig` (gitignored),
+not merged into `~/.kube/config`, so it can't be confused with another
+cluster. For manual `kubectl`:
+
+```bash
+export KUBECONFIG="$PWD/infra/k8s/.kubeconfig"
+kubectl -n devops-platform get pods
+kubectl -n devops-platform logs deploy/backend   # JSON lines (ECS)
+```
+
+What runs there: `db` (StatefulSet + 1 Gi PVC), `backend` (Deployment, 2
+replicas, liveness/readiness/startup probes, non-root, read-only root
+filesystem), `frontend` (Deployment + NodePort). Prometheus/Grafana are
+**not** deployed to the cluster — observability stays in the compose stack
+(see ADR-0030).
+
+Useful checks that the multi-replica design holds:
+
+- `kubectl -n devops-platform delete pod -l app.kubernetes.io/name=backend --wait=false`
+  while using the app — the Service only routes to ready pods, requests
+  keep succeeding, and a JWT issued by a deleted pod stays valid
+  (stateless auth).
+- `kubectl -n devops-platform delete pod db-0` — data created before is
+  still there once it's back (PVC); backend pods turn not-ready meanwhile
+  (readiness includes the DB) but are not restarted (liveness doesn't).
+
+------------------------------------------------------------------------
+
 ## Known follow-ups
 
 -   [ ] Proper CORS configuration — currently side-stepped via the `/api`
@@ -103,7 +151,8 @@ now-stale `node_modules`.
     with `curl` against the running stack, Flyway migration applied
     automatically)
 
-Next up on the roadmap: Kubernetes (see [PROJECT_GUIDE.md](PROJECT_GUIDE.md)).
+Out-of-scope items and known limitations are listed in the
+[README](../README.md#limitations).
 
 ------------------------------------------------------------------------
 
