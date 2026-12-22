@@ -35,7 +35,7 @@ services:
       start_period: 40s
 
   grafana:
-    image: grafana/grafana:13.1.1
+    image: grafana/grafana:13.4.0
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
