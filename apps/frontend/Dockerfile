@@ -1,7 +1,7 @@
 # apps/frontend/Dockerfile
 
 # 1) Build
-FROM node:24.23.0 AS build
+FROM node:24.24.0 AS build
 WORKDIR /app
 
 COPY package*.json ./
